@@ -10,6 +10,7 @@ require("hs.ipc")
 -- The spoon is loaded here; bindHotkeys is called after KEYMAP is defined.
 
 hs.loadSpoon("Lunette")
+repeatResize = true -- Lunette global: repeated presses cycle 1/2 -> 2/3 -> 1/3
 
 -----------------------------------------------
 -- NEW ALT TAB
