@@ -23,6 +23,7 @@ local wf = hs.window.filter
 local altTabFilter = wf.new()
   :setCurrentSpace(true)
   :allowApp("System Settings")
+  :rejectApp("MenuBarAgent") -- macOS 27: menu-bar overlay dialogs, show as blank tiles
 
 altTabFilter:setAppFilter("Messages", {}) -- allow all windows (incl invisible) if Messenger is flaky
 altTabFilter:setSortOrder(wf.sortByFocusedLast)
