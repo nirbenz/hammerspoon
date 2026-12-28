@@ -179,96 +179,124 @@ function moveWindowOneSpacePreSequoia(dir,switch)
 end
 
 
---- This is the current - ugly - solution using Drag
-Drag = hs.loadSpoon("Drag")
+--- Move a window to another space on its screen by holding its title bar
+--- while switching space with ctrl+arrow. Replaces Drag.spoon, whose
+--- Mission Control drag broke on macOS 27: Mission Control ignores
+--- synthetic mouse events (Hammerspoon#3897, trick from #3698).
+--- Does not carry iTerm2 windows; a real title bar drag there works.
+local TITLEBAR_GRAB_Y = 14  -- px below the window top: mid title bar, clear of the resize edge
 
-function moveWindowOneSpaceDrag(dir, switch)
-    local win = getGoodFocusedWindow(true)
-    if not win then return end
-
-    local screen = win:screen()
-    local allSpaces = spaces.spacesForScreen(screen)
-    local thisSpace = spaces.windowSpaces(win)
-
-    if not thisSpace or #thisSpace == 0 then
-        print("Could not determine window's space")
-        return
-    end
-
-    thisSpace = thisSpace[1] -- Get the first space the window is on
-
-    local currentIndex = hs.fnutils.indexOf(allSpaces, thisSpace)
-    local targetIndex = (dir == "right") and (currentIndex + 1) or (currentIndex - 1)
-
-    if not allSpaces[targetIndex] then
-        flashScreen(screen) -- No available space in this direction
-        return
-    end
-
-    local targetSpace = allSpaces[targetIndex]
-
-    print("Moving window to space: " .. targetSpace)
-
-    -- Move the window
-    Drag:focusedWindowToSpace(targetSpace)
-
-    -- Switch to the space if requested
-    if switch then
-        switchSpace(1, dir)  -- Using 1 instead of `skipSpaces+1`
-    end
-
-    -- Ensure the window is focused
-    hs.timer.doAfter(0.4, function()
-        win:focus()
-        win:raise()
-    end)
+local function modifiersHeld()
+    local m = hs.eventtap.checkKeyboardModifiers()
+    return m.cmd or m.alt or m.ctrl or m.shift or m.fn
 end
 
+local function carryWindow(win, steps, dir, after)
+    local types = hs.eventtap.event.types
+    local function carry()
+        local f = win:frame()
+        local grab = { x = f.x + f.w / 2, y = f.y + TITLEBAR_GRAB_Y }
+        local mouseBack = hs.mouse.absolutePosition()
+        win:focus()
+        hs.mouse.absolutePosition(grab)
+        hs.eventtap.event.newMouseEvent(types.leftMouseDown, grab):post()
+        -- Apps that drag their own title bar (Telegram) only start on movement;
+        -- out and back leaves the window where it was
+        hs.eventtap.event.newMouseEvent(types.leftMouseDragged, { x = grab.x + 8, y = grab.y }):post()
+        hs.eventtap.event.newMouseEvent(types.leftMouseDragged, grab):post()
+        hs.timer.doAfter(0.15, function()
+            switchSpace(1, dir)
+            hs.timer.doAfter(0.4, function()
+                hs.eventtap.event.newMouseEvent(types.leftMouseUp, hs.mouse.absolutePosition()):post()
+                hs.mouse.absolutePosition(mouseBack)
+                win:focus()
+                -- One space per grab: a single hold across several switches drops the window
+                if steps > 1 then
+                    carryWindow(win, steps - 1, dir, after)
+                elseif after then
+                    after()
+                end
+            end)
+        end)
+    end
+    -- The hotkey's modifiers, still held, stop the title bar grab from carrying the window
+    hs.timer.waitUntil(function() return not modifiersHeld() end, carry, 0.02)
+end
 
-
--- Space-move bindings (ctrl+cmd + pageup/pagedown) now live in the
--- KEYMAP table at the bottom of this file.
+function moveWindowOneSpace(dir)
+    local win = getGoodFocusedWindow(true)
+    if not win then return end
+    local screen = win:screen()
+    local allSpaces = spaces.spacesForScreen(screen)
+    local i = hs.fnutils.indexOf(allSpaces, spaces.activeSpaceOnScreen(screen))
+    if not allSpaces[(dir == "right") and i + 1 or i - 1] then
+        flashScreen(screen)  -- no space in this direction
+        return
+    end
+    carryWindow(win, 1, dir)
+end
 
 -----------------------------------------------
 -- NEW SPACE AND MOVE WINDOW
 -----------------------------------------------
 
+local function axChild(el, id)
+    for _, e in ipairs(el) do
+        if e.AXIdentifier == id then return e end
+    end
+end
+
+local function waitFor(fn, timeout)
+    local deadline = hs.timer.secondsSinceEpoch() + timeout
+    repeat
+        local v = fn()
+        if v then return v end
+        hs.timer.usleep(50000)
+    until hs.timer.secondsSinceEpoch() > deadline
+end
+
+--- hs.spaces.addSpaceToScreen looks for Mission Control in the Dock, which
+--- macOS 27 moved to WindowManager (Hammerspoon#3897). Press its "+" there.
+--- Displays are matched by frame: mc.display's AXDisplayID is not screen:id().
+local function addSpaceToScreen(screen)
+    local wm = hs.axuielement.applicationElement(
+        hs.application.applicationsForBundleID("com.apple.WindowManager")[1])
+    wm:setTimeout(1)
+    local full = screen:fullFrame()
+    local function addButton()
+        for _, d in ipairs(wm) do
+            local f = d.AXIdentifier == "mc.display" and d.AXFrame
+            if f and f.x == full.x and f.y == full.y then
+                local mcSpaces = axChild(d, "mc.spaces")
+                return mcSpaces and axChild(mcSpaces, "mc.spaces.add")
+            end
+        end
+    end
+
+    local before = #spaces.spacesForScreen(screen)
+    spaces.toggleMissionControl()
+    local add = waitFor(addButton, 2)
+    if add then
+        add:performAction("AXPress")
+        hs.timer.usleep(300000)
+    else
+        print("addSpaceToScreen: no mc.spaces.add for screen " .. screen:name())
+    end
+    spaces.toggleMissionControl()
+    return add and waitFor(function() return #spaces.spacesForScreen(screen) > before end, 2)
+end
+
 function createSpaceAndMoveWindow()
     local win = getGoodFocusedWindow(true)
     if not win then return end
-    
     local screen = win:screen()
-    local currentSpace = spaces.activeSpaceOnScreen(screen)
-
+    if not addSpaceToScreen(screen) then
+        flashScreen(screen)
+        return
+    end
     local allSpaces = spaces.spacesForScreen(screen)
-    local currentIndex = hs.fnutils.indexOf(allSpaces, currentSpace)
-    
-    local success = spaces.addSpaceToScreen(screen, true)
-    if not success then return end
-
-    local allSpaces = spaces.spacesForScreen(screen)
-    local newSpace = allSpaces[#allSpaces]
-    local newSpaceIndex = hs.fnutils.indexOf(allSpaces, newSpace)
-
-    -- We'll reorder the spaces to put the new one after the current one
-    -- First, remove the new space from its current position (end of the list)
-    -- table.remove(allSpaces, #allSpaces)
-    -- -- Then insert it after the current space
-    -- table.insert(allSpaces, currentIndex + 1, newSpace)
-    -- spaces.setSpaceOrder(table)
-
-    -- now move the window to the new space
-    -- spaces.moveWindowToSpace(win, newSpace)
-    win:focus()  -- Focus the window
-    win:raise()    -- Bring to front
-    Drag:focusedWindowToSpace(newSpace)
-    -- switchSpace(newSpaceIndex - currentIndex, "right")
-
-    -- make sure the window is focused
-    win:focus()
-    -- maximize the window
-    win:maximize()
-
+    local i = hs.fnutils.indexOf(allSpaces, spaces.activeSpaceOnScreen(screen))
+    carryWindow(win, #allSpaces - i, "right", function() win:maximize() end)
 end
 
 -- cmd+alt+ctrl+n (new space + move window) now lives in the KEYMAP table.
@@ -424,9 +452,9 @@ KEYMAP = {
 
   -- Spaces
   { group = "Spaces", mods = {"ctrl", "cmd"}, key = "pagedown", label = "Move window to next space",
-    fn = function() moveWindowOneSpaceDrag("right", true) end },
+    fn = function() moveWindowOneSpace("right") end },
   { group = "Spaces", mods = {"ctrl", "cmd"}, key = "pageup",   label = "Move window to prev space",
-    fn = function() moveWindowOneSpaceDrag("left", true) end },
+    fn = function() moveWindowOneSpace("left") end },
   { group = "Spaces", mods = {"alt", "ctrl"}, key = "n", label = "New space + move window",
     fn = createSpaceAndMoveWindow },
 
