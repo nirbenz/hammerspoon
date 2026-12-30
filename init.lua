@@ -306,28 +306,12 @@ end
 -- cmd+alt+ctrl+n (new space + move window) now lives in the KEYMAP table.
 
 -----------------------------------------------
--- Finder PgupPgdn Override
+-- Finder PgupPgdn: native, not here
 -----------------------------------------------
-
-local function remapPageKeys(appName)
-    return function(event)
-        if hs.application.frontmostApplication():name() == "Finder" then
-            if event:getKeyCode() == hs.keycodes.map["pageup"] then
-                hs.eventtap.keyStroke({"cmd", "shift"}, "[")  -- Previous Tab
-                return true  -- Block original Page Up in Finder
-            elseif event:getKeyCode() == hs.keycodes.map["pagedown"] then
-                hs.eventtap.keyStroke({"cmd", "shift"}, "]")  -- Next Tab
-                return true  -- Block original Page Down in Finder
-            end
-        end
-        return false  -- Let the original key action pass through
-    end
-end
-
--- Create an event listener for key presses
--- Global: a local tap is garbage collected after init.lua returns and stops silently
-pageKeyListener = hs.eventtap.new({hs.eventtap.event.types.keyDown}, remapPageKeys("Finder"))
-pageKeyListener:start()
+-- pageup/pagedown switch Finder tabs via a menu key equivalent, with no lag:
+--   defaults write com.apple.finder NSUserKeyEquivalents \
+--     '{"Show Next Tab" = "\UF72D"; "Show Previous Tab" = "\UF72C";}'
+-- then relaunch Finder.
 
 -----------------------------------------------
 -- Control + Mouse Left/Right
@@ -467,7 +451,7 @@ KEYMAP = {
   -- { group = "Switcher", mods = {"cmd"},          key = "tab", label = "Next window",     doc = true },
   -- { group = "Switcher", mods = {"cmd", "shift"}, key = "tab", label = "Previous window", doc = true },
 
-  -- -- Finder (bound by eventtap above, Finder only)
+  -- -- Finder (native menu key equivalent, see "Finder PgupPgdn" above)
   -- { group = "Finder", mods = {}, key = "pageup",   label = "Previous tab", doc = true },
   -- { group = "Finder", mods = {}, key = "pagedown", label = "Next tab",     doc = true },
 
