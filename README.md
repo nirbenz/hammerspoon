@@ -6,7 +6,7 @@ My Hammerspoon config. Lives at `~/.hammerspoon` as a plain clone of this repo a
 
 - Window tiling via Lunette (halves, quarters, full screen) on ctrl+alt plus arrows, u/i/j/k, return.
 - Space management: move the focused window to the next or previous space (ctrl+cmd plus pageup/pagedown), or create a new space and move it there (alt+ctrl+n).
-- A cmd+tab replacement that switches between windows, not apps, and steps aside when a secure-input prompt (1Password, Keychain) has the keyboard.
+- A cmd+tab replacement that switches between normal app windows (not apps, dialogs or menu bar overlays), and steps aside when a secure-input prompt (1Password, Keychain) has the keyboard.
 - Finder tab switching on pageup/pagedown.
 - A keyboard-shortcut cheatsheet on cmd+alt+ctrl+/, drawn from the same table that binds the keys.
 
