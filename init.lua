@@ -20,11 +20,12 @@ repeatResize = true -- Lunette global: repeated presses cycle 1/2 -> 2/3 -> 1/3
 -- switcher = hs.window.switcher.new(hs.window.filter.new():setCurrentSpace(true))
 hs.window.filter.forceRefreshOnSpaceChange = true
 local wf = hs.window.filter
+-- Standard windows only: the default roles also admit dialogs, and macOS 27's
+-- MenuBarAgent plus menu bar tools (Thaw) own untitled, unsnapshottable
+-- dialog windows that showed up as dead tiles. The override beats per-app filters.
 local altTabFilter = wf.new()
-  :setCurrentSpace(true)
+  :setOverrideFilter{ currentSpace = true, allowRoles = "AXStandardWindow" }
   :allowApp("System Settings")
-  :rejectApp("MenuBarAgent") -- macOS 27: menu-bar overlay dialogs, show as blank tiles
-  :rejectApp("Thaw") -- menu bar manager: invisible 1x1 overlay windows, show as blank tiles
 
 altTabFilter:setAppFilter("Messages", {}) -- allow all windows (incl invisible) if Messenger is flaky
 altTabFilter:setSortOrder(wf.sortByFocusedLast)
