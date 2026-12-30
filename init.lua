@@ -325,7 +325,8 @@ local function remapPageKeys(appName)
 end
 
 -- Create an event listener for key presses
-local pageKeyListener = hs.eventtap.new({hs.eventtap.event.types.keyDown}, remapPageKeys("Finder"))
+-- Global: a local tap is garbage collected after init.lua returns and stops silently
+pageKeyListener = hs.eventtap.new({hs.eventtap.event.types.keyDown}, remapPageKeys("Finder"))
 pageKeyListener:start()
 
 -----------------------------------------------
